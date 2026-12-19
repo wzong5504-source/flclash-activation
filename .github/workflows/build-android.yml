@@ -1,0 +1,73 @@
+name: build-android-activation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout patch repo
+        uses: actions/checkout@v4
+        with:
+          path: patch
+
+      - name: Clone FlClash v0.8.92
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git clone --depth 1 --branch v0.8.92 --recurse-submodules --shallow-submodules https://github.com/concord-net/FlClash.git src
+
+      - name: Apply activation gate (only change)
+        run: |
+          cp patch/activation_gate.dart src/lib/activation_gate.dart
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('src/lib/main.dart'); s = p.read_text()
+          s = s.replace("import 'application.dart';",
+                        "import 'activation_gate.dart';\nimport 'application.dart';", 1)
+          s = s.replace("child: const Application(),",
+                        "child: const ActivationGate(child: Application()),", 1)
+          p.write_text(s)
+          print('patched main.dart')
+          PY
+          cd src && git diff --stat && git status --short
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.0'
+          cache-dependency-path: src/core/go.sum
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.7
+          cache: true
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.0.13004108"
+
+      - name: Build APK (arm64)
+        working-directory: src
+        run: |
+          flutter pub get
+          dart setup.dart android --arch arm64
+          ls -lh dist/
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: flclash-0.8.92-activation-arm64
+          path: src/dist/*.apk
+          if-no-files-found: error
