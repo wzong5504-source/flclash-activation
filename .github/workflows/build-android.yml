@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+  issues: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -55,8 +59,11 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.0.13004108"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; fi
+          echo "using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.0.13004108"
 
       - name: Build APK (arm64)
         working-directory: src
@@ -71,3 +78,22 @@ jobs:
           name: flclash-0.8.92-activation-arm64
           path: src/dist/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to release and report
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls src/dist/*.apk | head -1)
+          cp "$APK" FlClash-0.8.92-activation.apk
+          gh release delete activation-latest --yes --cleanup-tag -R ${{ github.repository }} || true
+          gh release create activation-latest FlClash-0.8.92-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
+          SIZE=$(stat -c%s FlClash-0.8.92-activation.apk)
+          gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS $SIZE" --body "run ${{ github.run_id }} apk_bytes=$SIZE"
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R ${{ github.repository }} --title "BUILD FAILED" --body "run ${{ github.run_id }} see Actions log"
