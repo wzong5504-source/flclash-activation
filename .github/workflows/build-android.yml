@@ -71,6 +71,7 @@ jobs:
           set -o pipefail
           (
             flutter --version
+            rm -f pubspec.lock
             rm -rf "$HOME/.pub-cache/git"
             for i in 1 2 3; do
               flutter pub get && break
