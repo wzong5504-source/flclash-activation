@@ -131,6 +131,12 @@ class _ActivationGateState extends State<ActivationGate> {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 16, color: Colors.grey),
                   ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '激活码请从订单页查看',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                  ),
                   const SizedBox(height: 32),
                   TextField(
                     controller: _controller,
