@@ -61,7 +61,11 @@ class _ActivationGateState extends State<ActivationGate> {
       final prefs = await SharedPreferences.getInstance();
       final device = await _deviceId(prefs);
       final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 15);
+        ..connectionTimeout = const Duration(seconds: 15)
+        ..findProxy = (_) => 'DIRECT'
+        ..userAgent =
+            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
       final request = await client.postUrl(
         Uri.parse('https://flclash.520096.xyz/api/activate'),
       );
@@ -79,9 +83,14 @@ class _ActivationGateState extends State<ActivationGate> {
         if (!mounted) return;
         setState(() => _error = (data['error'] as String?) ?? '激活失败');
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '网络连接失败，请检查网络后重试');
+      final detail = e.toString();
+      setState(
+        () => _error =
+            '网络连接失败，请检查网络后重试\n'
+            '(${detail.length > 160 ? detail.substring(0, 160) : detail})',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
