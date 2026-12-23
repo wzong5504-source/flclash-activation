@@ -60,12 +60,12 @@ class _ActivationGateState extends State<ActivationGate> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final device = await _deviceId(prefs);
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 15)
-        ..findProxy = (_) => 'DIRECT'
-        ..userAgent =
-            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
-            '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(seconds: 15);
+      client.findProxy = (_) => 'DIRECT';
+      client.userAgent =
+          'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
       final request = await client.postUrl(
         Uri.parse('https://flclash.520096.xyz/api/activate'),
       );
