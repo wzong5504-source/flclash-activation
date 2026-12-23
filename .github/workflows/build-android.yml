@@ -27,6 +27,9 @@ jobs:
         run: |
           cp patch/activation_gate.dart src/lib/activation_gate.dart
           sed -i "s/Future<Map<String, dynamic>?> checkForUpdate() async {/Future<Map<String, dynamic>?> checkForUpdate() async { return null;/" src/lib/common/request.dart
+          sed -i '/_buildContributorsSection(),/d' src/lib/views/about.dart
+          sed -i "s/const Text('Telegram')/const Text('官网')/; s#https://t.me/FlClash#https://flclash.520096.xyz#" src/lib/views/about.dart
+          python3 -c "import pathlib,re; p=pathlib.Path('src/lib/views/about.dart'); t=p.read_text(); t=re.sub(r' *ListItem\(\n *title: Text\(appLocalizations\.(?:project|core)\),.*?\n *\),\n','',t,flags=re.S); p.write_text(t)"
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('src/lib/main.dart'); s = p.read_text()
