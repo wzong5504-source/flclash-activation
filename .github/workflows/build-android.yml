@@ -26,6 +26,7 @@ jobs:
       - name: Apply activation gate (only change)
         run: |
           cp patch/activation_gate.dart src/lib/activation_gate.dart
+          sed -i "s/Future<Map<String, dynamic>?> checkForUpdate() async {/Future<Map<String, dynamic>?> checkForUpdate() async { return null;/" src/lib/common/request.dart
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('src/lib/main.dart'); s = p.read_text()
@@ -80,7 +81,7 @@ jobs:
               sleep 10
               if [ "$i" = 3 ]; then exit 1; fi
             done
-            dart setup.dart android --arch arm64
+            dart setup.dart android --arch arm64 --env stable
             ls -lh dist/
           ) 2>&1 | tee /tmp/build.log
 
