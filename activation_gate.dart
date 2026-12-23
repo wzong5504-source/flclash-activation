@@ -70,7 +70,13 @@ class _ActivationGateState extends State<ActivationGate> {
         Uri.parse('https://flclash.520096.xyz/api/activate'),
       );
       request.headers.contentType = ContentType.json;
-      request.write(jsonEncode({'code': code, 'device': device}));
+      request.write(
+        jsonEncode({
+          'code': code,
+          'device': device,
+          'platform': Platform.isWindows ? 'windows' : 'android',
+        }),
+      );
       final response = await request.close();
       final body = await response.transform(utf8.decoder).join();
       client.close();
