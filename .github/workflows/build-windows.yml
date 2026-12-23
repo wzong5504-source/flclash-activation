@@ -1,0 +1,109 @@
+name: build-windows-activation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout patch repo
+        uses: actions/checkout@v4
+        with:
+          path: patch
+
+      - name: Clone FlClash v0.8.92
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git clone --depth 1 --branch v0.8.92 --recurse-submodules --shallow-submodules https://github.com/concord-net/FlClash.git src
+
+      - name: Apply activation gate and patches
+        run: |
+          cp patch/activation_gate.dart src/lib/activation_gate.dart
+          sed -i "s/Future<Map<String, dynamic>?> checkForUpdate() async {/Future<Map<String, dynamic>?> checkForUpdate() async { return null;/" src/lib/common/request.dart
+          sed -i '/_buildContributorsSection(),/d' src/lib/views/about.dart
+          sed -i "s/const Text('Telegram')/const Text('官网')/; s#https://t.me/FlClash#https://flclash.520096.xyz#" src/lib/views/about.dart
+          python3 -c "import pathlib,re; p=pathlib.Path('src/lib/views/about.dart'); t=p.read_text(); t=re.sub(r' *ListItem\(\n *title: Text\(appLocalizations\.(?:project|core)\),.*?\n *\),\n','',t,flags=re.S); p.write_text(t)"
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('src/lib/main.dart'); s = p.read_text()
+          s = s.replace("import 'application.dart';",
+                        "import 'activation_gate.dart';\nimport 'application.dart';", 1)
+          s = s.replace("child: const Application(),",
+                        "child: const ActivationGate(child: Application()),", 1)
+          p.write_text(s)
+          print('patched main.dart')
+          PY
+          cd src && git diff --stat && git status --short
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.0'
+          cache-dependency-path: src/core/go.sum
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.7
+          cache: false
+
+      - name: Build Windows (amd64)
+        working-directory: src
+        run: |
+          set -o pipefail
+          (
+            flutter --version
+            sed -i 's/2a38859d8b9707f99a55433974a799c413477a5b/79c78a44ec9c2f5f5f97da1a65610c6fb2ead8b3/' pubspec.lock && grep -q '79c78a44ec9c2f5f5f97da1a65610c6fb2ead8b3' pubspec.lock
+            rm -rf "$HOME/.pub-cache/git"
+            for i in 1 2 3; do
+              flutter pub get && break
+              echo "pub get failed, retry $i"
+              rm -rf "$HOME/.pub-cache/git"
+              sleep 10
+              if [ "$i" = 3 ]; then exit 1; fi
+            done
+            dart setup.dart windows --arch amd64 --env stable
+            ls -lh dist/
+          ) 2>&1 | tee /tmp/build-windows.log
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: flclash-0.8.92-activation-windows-amd64
+          path: |
+            src/dist/*.exe
+            src/dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish to release and report
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          EXE=$(ls src/dist/*.exe | head -1)
+          cp "$EXE" FlClash-0.8.92-activation-windows-setup.exe
+          gh release upload activation-latest FlClash-0.8.92-activation-windows-setup.exe -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.92-activation-windows-setup.exe -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "activation builds"
+          SIZE=$(stat -c%s FlClash-0.8.92-activation-windows-setup.exe)
+          gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS WINDOWS $SIZE" --body "run ${{ github.run_id }} exe_bytes=$SIZE"
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "run ${{ github.run_id }}"; echo '```'; tail -c 50000 /tmp/build-windows.log 2>/dev/null || echo "no build log"; echo '```'; } > /tmp/fail-windows.md
+          gh issue create -R ${{ github.repository }} --title "BUILD FAILED WINDOWS" --body-file /tmp/fail-windows.md
