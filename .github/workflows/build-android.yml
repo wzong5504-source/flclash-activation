@@ -98,3 +98,29 @@ jobs:
             dart setup.dart android --arch arm64 --env stable
             ls -lh dist/
           ) 2>&1 | tee /tmp/build.log
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: flclash-0.8.92-activation-arm64
+          path: src/dist/*.apk
+          if-no-files-found: error
+
+      - name: Publish APK to release and report
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls src/dist/*.apk | head -1)
+          cp "$APK" FlClash-0.8.94-activation.apk
+          gh release upload activation-latest FlClash-0.8.94-activation.apk -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.94-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
+          SIZE=$(stat -c%s FlClash-0.8.94-activation.apk)
+          gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS $SIZE" --body "run ${{ github.run_id }} apk_bytes=$SIZE"
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { echo "run ${{ github.run_id }}"; echo '```'; tail -c 50000 /tmp/build.log 2>/dev/null || echo "no build log"; echo '```'; } > /tmp/fail.md
+          gh issue create -R ${{ github.repository }} --title "BUILD FAILED" --body-file /tmp/fail.md
