@@ -9,7 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// 本版构建号：每次发布新版递增。服务器可设置最低允许构建号，
 /// 低于最低值的旧版打开时会强制更新。
-const int kAppBuild = 10; // build 10 fixed signing
+const int kAppBuild = 11;
 
 /// 激活门：首次打开输入激活码，成功后本地记住。停用后重新启用可自动恢复。
 /// 每次启动（及回到前台、运行中每 10 分钟）向服务器复查：
@@ -244,12 +244,6 @@ class _ActivationGateState extends State<ActivationGate>
                         mode: LaunchMode.externalApplication,
                       ),
                       child: const Text('下载新版'),
-                    ),
-                    const SizedBox(height: 12),
-                    SelectableText(
-                      _forceUpdateUrl!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ],
                 ],
