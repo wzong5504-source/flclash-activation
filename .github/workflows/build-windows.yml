@@ -96,9 +96,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           EXE=$(ls src/dist/*.exe | head -1)
-          cp "$EXE" FlClash-0.8.92-activation-windows-setup.exe
-          gh release upload activation-latest FlClash-0.8.92-activation-windows-setup.exe -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.92-activation-windows-setup.exe -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "activation builds"
-          SIZE=$(stat -c%s FlClash-0.8.92-activation-windows-setup.exe)
+          cp "$EXE" FlClash-0.8.93-activation-windows-setup.exe
+          gh release upload activation-latest FlClash-0.8.93-activation-windows-setup.exe -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.93-activation-windows-setup.exe -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "activation builds"
+          SIZE=$(stat -c%s FlClash-0.8.93-activation-windows-setup.exe)
           gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS WINDOWS $SIZE" --body "run ${{ github.run_id }} exe_bytes=$SIZE"
 
       - name: Report failure
