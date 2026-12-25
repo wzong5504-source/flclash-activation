@@ -26,7 +26,7 @@ jobs:
       - name: Apply activation gate (only change)
         run: |
           cp patch/activation_gate.dart src/lib/activation_gate.dart
-          sed -i "s/^version:.*/version: 0.8.94+2026020210/" src/pubspec.yaml
+          sed -i "s/^version:.*/version: 0.8.95+2026020211/" src/pubspec.yaml
           sed -i "s/Future<Map<String, dynamic>?> checkForUpdate() async {/Future<Map<String, dynamic>?> checkForUpdate() async { return null;/" src/lib/common/request.dart
           sed -i '/_buildContributorsSection(),/d' src/lib/views/about.dart
           sed -i "s/const Text('Telegram')/const Text('官网')/; s#https://t.me/FlClash#https://flclash.520096.xyz#" src/lib/views/about.dart
@@ -51,6 +51,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > src/android/app/keystore.jks
           printf 'storePassword=%s\nkeyAlias=flclash\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" >> src/android/local.properties
           sed -i 's/signingConfig = signingConfigs.getByName("release")/signingConfig = signingConfigs.getByName("release")\n                applicationIdSuffix = ".dev"/' src/android/app/build.gradle.kts
+          sed -i 's/keyPassword = mKeyPassword/keyPassword = mKeyPassword\n                enableV3Signing = true/' src/android/app/build.gradle.kts
           grep -A1 'getByName("release")' src/android/app/build.gradle.kts
 
       - name: Setup JDK 17
@@ -112,9 +113,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK=$(ls src/dist/*.apk | head -1)
-          cp "$APK" FlClash-0.8.94-activation.apk
-          gh release upload activation-latest FlClash-0.8.94-activation.apk -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.94-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
-          SIZE=$(stat -c%s FlClash-0.8.94-activation.apk)
+          cp "$APK" FlClash-0.8.95-activation.apk
+          gh release upload activation-latest FlClash-0.8.95-activation.apk -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.95-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
+          SIZE=$(stat -c%s FlClash-0.8.95-activation.apk)
           gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS $SIZE" --body "run ${{ github.run_id }} apk_bytes=$SIZE"
 
       - name: Report failure
