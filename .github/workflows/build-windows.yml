@@ -29,7 +29,7 @@ jobs:
       - name: Apply activation gate and patches
         run: |
           cp patch/activation_gate.dart src/lib/activation_gate.dart
-          sed -i "s/^version:.*/version: 0.8.94+2026020210/" src/pubspec.yaml
+          sed -i "s/^version:.*/version: 0.8.95+2026020211/" src/pubspec.yaml
           sed -i "s/Future<Map<String, dynamic>?> checkForUpdate() async {/Future<Map<String, dynamic>?> checkForUpdate() async { return null;/" src/lib/common/request.dart
           sed -i '/_buildContributorsSection(),/d' src/lib/views/about.dart
           sed -i "s/const Text('Telegram')/const Text('官网')/; s#https://t.me/FlClash#https://flclash.520096.xyz#" src/lib/views/about.dart
@@ -96,9 +96,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           EXE=$(ls src/dist/*.exe | head -1)
-          cp "$EXE" FlClash-0.8.94-activation-windows-setup.exe
-          gh release upload activation-latest FlClash-0.8.94-activation-windows-setup.exe -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.94-activation-windows-setup.exe -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "activation builds"
-          SIZE=$(stat -c%s FlClash-0.8.94-activation-windows-setup.exe)
+          cp "$EXE" FlClash-0.8.95-activation-windows-setup.exe
+          gh release upload activation-latest FlClash-0.8.95-activation-windows-setup.exe -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.95-activation-windows-setup.exe -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "activation builds"
+          SIZE=$(stat -c%s FlClash-0.8.95-activation-windows-setup.exe)
           gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS WINDOWS $SIZE" --body "run ${{ github.run_id }} exe_bytes=$SIZE"
 
       - name: Report failure
