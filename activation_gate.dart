@@ -329,7 +329,7 @@ class _ActivationGateState extends State<ActivationGate>
                       Uri.parse('https://flclash.520096.xyz'),
                       mode: LaunchMode.externalApplication,
                     ),
-                    child: const Text('没有激活码？前往购买'),
+                    child: const Text('购买激活码'),
                   ),
                 ],
               ),
