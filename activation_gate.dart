@@ -299,12 +299,6 @@ class _ActivationGateState extends State<ActivationGate>
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14, color: Colors.grey),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '已激活过的设备，激活码恢复后会自动进入，无需重新输入',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.grey),
-                  ),
                   const SizedBox(height: 32),
                   TextField(
                     controller: _controller,
