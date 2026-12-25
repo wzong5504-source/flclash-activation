@@ -102,8 +102,7 @@ jobs:
         run: |
           APK=$(ls src/dist/*.apk | head -1)
           cp "$APK" FlClash-0.8.92-activation.apk
-          gh release delete activation-latest --yes --cleanup-tag -R ${{ github.repository }} || true
-          gh release create activation-latest FlClash-0.8.92-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
+          gh release upload activation-latest FlClash-0.8.92-activation.apk -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.92-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
           SIZE=$(stat -c%s FlClash-0.8.92-activation.apk)
           gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS $SIZE" --body "run ${{ github.run_id }} apk_bytes=$SIZE"
 
