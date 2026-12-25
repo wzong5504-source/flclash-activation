@@ -102,9 +102,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=$(ls src/dist/*.apk | head -1)
-          cp "$APK" FlClash-0.8.92-activation.apk
-          gh release upload activation-latest FlClash-0.8.92-activation.apk -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.92-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
-          SIZE=$(stat -c%s FlClash-0.8.92-activation.apk)
+          cp "$APK" FlClash-0.8.93-activation.apk
+          gh release upload activation-latest FlClash-0.8.93-activation.apk -R ${{ github.repository }} --clobber || gh release create activation-latest FlClash-0.8.93-activation.apk -R ${{ github.repository }} --title "FlClash 0.8.92 activation" --notes "arm64 APK with activation gate"
+          SIZE=$(stat -c%s FlClash-0.8.93-activation.apk)
           gh issue create -R ${{ github.repository }} --title "BUILD SUCCESS $SIZE" --body "run ${{ github.run_id }} apk_bytes=$SIZE"
 
       - name: Report failure
