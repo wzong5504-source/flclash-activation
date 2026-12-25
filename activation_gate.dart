@@ -323,6 +323,14 @@ class _ActivationGateState extends State<ActivationGate>
                     onPressed: _busy ? null : _submit,
                     child: Text(_busy ? '验证中…' : '激活'),
                   ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () => launchUrl(
+                      Uri.parse('https://flclash.520096.xyz'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: const Text('没有激活码？前往购买'),
+                  ),
                 ],
               ),
             ),
