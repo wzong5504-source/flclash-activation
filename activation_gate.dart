@@ -9,7 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// 本版构建号：每次发布新版递增。服务器可设置最低允许构建号，
 /// 低于最低值的旧版打开时会强制更新。
-const int kAppBuild = 7;
+const int kAppBuild = 8;
 
 /// 激活门：首次打开输入激活码，成功后本地记住。
 /// 每次启动（及回到前台、运行中每 10 分钟）向服务器复查：
@@ -42,7 +42,7 @@ class _ActivationGateState extends State<ActivationGate>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(
-      const Duration(minutes: 10),
+      const Duration(seconds: 30),
       (_) => _checkServer(),
     );
     _load();
@@ -50,7 +50,9 @@ class _ActivationGateState extends State<ActivationGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _checkServer();
+    if (state == AppLifecycleState.resumed) {
+      _checkServer(minInterval: const Duration(seconds: 60));
+    }
   }
 
   Future<void> _load() async {
@@ -84,11 +86,19 @@ class _ActivationGateState extends State<ActivationGate>
   }
 
   /// 向服务器复查激活状态与最低版本。网络失败时静默放行。
-  Future<void> _checkServer({bool force = false}) async {
+  Future<void> _checkServer({
+    bool force = false,
+    Duration? minInterval,
+  }) async {
     final now = DateTime.now();
+    final interval =
+        minInterval ??
+        (_activated == true
+            ? const Duration(minutes: 10)
+            : const Duration(seconds: 25));
     if (!force &&
         _lastCheck != null &&
-        now.difference(_lastCheck!) < const Duration(seconds: 60)) {
+        now.difference(_lastCheck!) < interval) {
       return;
     }
     _lastCheck = now;
@@ -117,6 +127,16 @@ class _ActivationGateState extends State<ActivationGate>
           _forceUpdateUrl = data['download_url'] as String?;
           _forceUpdateMessage =
               (data['message'] as String?) ?? '发现新版本，请更新后继续使用';
+        });
+        return;
+      }
+      if (_activated == false && data['activation'] == 'valid') {
+        // 激活码在后台被重新启用：本机绑定仍在，自动恢复使用，无需重输激活码。
+        await prefs.setBool('activated', true);
+        if (!mounted) return;
+        setState(() {
+          _activated = true;
+          _error = null;
         });
         return;
       }
@@ -278,6 +298,12 @@ class _ActivationGateState extends State<ActivationGate>
                     '激活码请从订单页查看',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '已激活过的设备，激活码恢复后会自动进入，无需重新输入',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Colors.grey),
                   ),
                   const SizedBox(height: 32),
                   TextField(
