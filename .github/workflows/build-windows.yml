@@ -29,6 +29,7 @@ jobs:
       - name: Apply activation gate and patches
         run: |
           cp patch/activation_gate.dart src/lib/activation_gate.dart
+          sed -i "s/^version:.*/version: 0.8.93+2026020209/" src/pubspec.yaml
           sed -i "s/Future<Map<String, dynamic>?> checkForUpdate() async {/Future<Map<String, dynamic>?> checkForUpdate() async { return null;/" src/lib/common/request.dart
           sed -i '/_buildContributorsSection(),/d' src/lib/views/about.dart
           sed -i "s/const Text('Telegram')/const Text('官网')/; s#https://t.me/FlClash#https://flclash.520096.xyz#" src/lib/views/about.dart
