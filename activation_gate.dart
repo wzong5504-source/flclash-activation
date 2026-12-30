@@ -6,16 +6,17 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:window_manager/window_manager.dart';
 
 /// 本版构建号：每次发布新版递增。服务器可设置最低允许构建号，
 /// 低于最低值的旧版打开时会强制更新。
-const int kAppBuild = 14;
+const int kAppBuild = 15;
 
-/// 激活门：首次打开输入激活码，成功后本地记住。停用后重新启用可自动恢复。
-/// 每次启动（及回到前台、运行中每 10 分钟）向服务器复查：
-/// 激活码被停用/删除后退回激活页；版本过旧时强制更新。
-/// 网络不通时不拦截，避免直连被掐时误伤已激活用户。
+/// 账号登录门（废除激活码）：登录网站账号，买过安装包的账号才能使用，
+/// 一账号限一手机一电脑。启动、回到前台、运行中每 10 分钟向服务器复查，
+/// 登录失效退回登录页；版本过旧时强制更新。网络不通时不拦截已登录用户。
+/// 关键架构：child（Application）始终挂载渲染，未登录时登录页以 overlay
+/// 盖在上面，绝不挡住 Application——旧激活门挡住 Application 导致
+/// Windows 窗口 show() 永不执行、窗口不显示。
 class ActivationGate extends StatefulWidget {
   const ActivationGate({super.key, required this.child});
 
@@ -27,14 +28,15 @@ class ActivationGate extends StatefulWidget {
 
 class _ActivationGateState extends State<ActivationGate>
     with WidgetsBindingObserver {
-  bool? _activated;
+  bool? _loggedIn;
   bool _busy = false;
   String? _error;
   String? _forceUpdateUrl;
   String? _forceUpdateMessage;
   DateTime? _lastCheck;
   Timer? _timer;
-  final _controller = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
 
   String get _platform => Platform.isWindows ? 'windows' : 'android';
 
@@ -42,31 +44,8 @@ class _ActivationGateState extends State<ActivationGate>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isWindows) {
-      var tries = 0;
-      Timer.periodic(const Duration(seconds: 1), (t) async {
-        tries++;
-        try {
-          await windowManager.restore();
-          await windowManager.setSize(const Size(900, 650));
-          await windowManager.center();
-          await windowManager.show();
-          await windowManager.focus();
-          await windowManager.setSkipTaskbar(false);
-          final visible = await windowManager.isVisible();
-          final bounds = await windowManager.getBounds();
-          await File('${Directory.systemTemp.path}\\flclash-gate.log')
-              .writeAsString('try $tries visible=$visible bounds=$bounds\n',
-                  mode: FileMode.append);
-        } catch (e) {
-          await File('${Directory.systemTemp.path}\\flclash-gate.log')
-              .writeAsString('try $tries error=$e\n', mode: FileMode.append);
-        }
-        if (tries >= 5) t.cancel();
-      });
-    }
     _timer = Timer.periodic(
-      const Duration(seconds: 30),
+      const Duration(minutes: 10),
       (_) => _checkServer(),
     );
     _load();
@@ -82,7 +61,11 @@ class _ActivationGateState extends State<ActivationGate>
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() => _activated = prefs.getBool('activated') ?? false);
+    final token = prefs.getString('app_login_token') ?? '';
+    setState(() {
+      _loggedIn = token.isNotEmpty;
+      _emailController.text = prefs.getString('app_login_email') ?? '';
+    });
     await _checkServer(force: true);
   }
 
@@ -109,17 +92,42 @@ class _ActivationGateState extends State<ActivationGate>
     return client;
   }
 
-  /// 向服务器复查激活状态与最低版本。网络失败时静默放行。
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> payload,
+  ) async {
+    final client = _client();
+    try {
+      final request = await client.postUrl(
+        Uri.parse('https://flclash.520096.xyz$path'),
+      );
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(payload));
+      final response = await request.close();
+      final body = await response.transform(utf8.decoder).join();
+      return jsonDecode(body) as Map<String, dynamic>;
+    } finally {
+      client.close();
+    }
+  }
+
+  void _applyForceUpdate(Map<String, dynamic> data) {
+    if (data['force_update'] == true) {
+      setState(() {
+        _forceUpdateUrl = data['download_url'] as String?;
+        _forceUpdateMessage =
+            (data['message'] as String?) ?? '发现新版本，请更新后继续使用';
+      });
+    }
+  }
+
+  /// 向服务器复查登录状态与最低版本。网络失败时静默放行。
   Future<void> _checkServer({
     bool force = false,
     Duration? minInterval,
   }) async {
     final now = DateTime.now();
-    final interval =
-        minInterval ??
-        (_activated == true
-            ? const Duration(minutes: 10)
-            : const Duration(seconds: 25));
+    final interval = minInterval ?? const Duration(minutes: 10);
     if (!force &&
         _lastCheck != null &&
         now.difference(_lastCheck!) < interval) {
@@ -128,48 +136,22 @@ class _ActivationGateState extends State<ActivationGate>
     _lastCheck = now;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final device = prefs.getString('activation_device_id') ?? '';
-      final client = _client();
-      final request = await client.postUrl(
-        Uri.parse('https://flclash.520096.xyz/api/app-check'),
-      );
-      request.headers.contentType = ContentType.json;
-      request.write(
-        jsonEncode({
-          'device': device,
-          'platform': _platform,
-          'build': kAppBuild,
-        }),
-      );
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
-      client.close();
-      final data = jsonDecode(body) as Map<String, dynamic>;
+      final token = prefs.getString('app_login_token') ?? '';
+      final device = await _deviceId(prefs);
+      final data = await _post('/api/app-check-login', {
+        'token': token,
+        'device': device,
+        'platform': _platform,
+        'build': kAppBuild,
+      });
       if (!mounted) return;
-      if (data['force_update'] == true) {
-        setState(() {
-          _forceUpdateUrl = data['download_url'] as String?;
-          _forceUpdateMessage =
-              (data['message'] as String?) ?? '发现新版本，请更新后继续使用';
-        });
-        return;
-      }
-      if (_activated == false && data['activation'] == 'valid') {
-        // 激活码在后台被重新启用：本机绑定仍在，自动恢复使用，无需重输激活码。
-        await prefs.setBool('activated', true);
+      _applyForceUpdate(data);
+      if (_loggedIn == true && data['login'] == 'invalid') {
+        await prefs.remove('app_login_token');
         if (!mounted) return;
         setState(() {
-          _activated = true;
-          _error = null;
-        });
-        return;
-      }
-      if (_activated == true && data['activation'] == 'invalid') {
-        await prefs.setBool('activated', false);
-        if (!mounted) return;
-        setState(() {
-          _activated = false;
-          _error = '激活码已失效，请重新激活';
+          _loggedIn = false;
+          _error = '登录已失效，请重新登录';
         });
       }
     } catch (_) {
@@ -178,9 +160,10 @@ class _ActivationGateState extends State<ActivationGate>
   }
 
   Future<void> _submit() async {
-    final code = _controller.text.trim();
-    if (code.isEmpty) {
-      setState(() => _error = '请输入激活码');
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = '请输入邮箱和密码');
       return;
     }
     setState(() {
@@ -190,26 +173,22 @@ class _ActivationGateState extends State<ActivationGate>
     try {
       final prefs = await SharedPreferences.getInstance();
       final device = await _deviceId(prefs);
-      final client = _client();
-      client.connectionTimeout = const Duration(seconds: 15);
-      final request = await client.postUrl(
-        Uri.parse('https://flclash.520096.xyz/api/activate'),
-      );
-      request.headers.contentType = ContentType.json;
-      request.write(
-        jsonEncode({'code': code, 'device': device, 'platform': _platform}),
-      );
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
-      client.close();
-      final data = jsonDecode(body) as Map<String, dynamic>;
+      final data = await _post('/api/app-login', {
+        'email': email,
+        'password': password,
+        'device': device,
+        'platform': _platform,
+        'build': kAppBuild,
+      });
       if (data['ok'] == true) {
-        await prefs.setBool('activated', true);
+        await prefs.setString('app_login_token', data['token'] as String);
+        await prefs.setString('app_login_email', email);
         if (!mounted) return;
-        setState(() => _activated = true);
+        _applyForceUpdate(data);
+        setState(() => _loggedIn = true);
       } else {
         if (!mounted) return;
-        setState(() => _error = (data['error'] as String?) ?? '激活失败');
+        setState(() => _error = (data['error'] as String?) ?? '登录失败');
       }
     } catch (e) {
       if (!mounted) return;
@@ -228,12 +207,14 @@ class _ActivationGateState extends State<ActivationGate>
   void dispose() {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _controller.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  Widget _forceUpdatePage() {
+  Widget _overlayPage({required List<Widget> children}) {
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       home: Scaffold(
         body: SafeArea(
           child: Center(
@@ -242,35 +223,7 @@ class _ActivationGateState extends State<ActivationGate>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'FlClash',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _forceUpdateMessage ?? '发现新版本，请更新后继续使用',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '旧版本已停止使用，请下载新版覆盖安装，激活状态会保留。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Colors.grey),
-                  ),
-                  if (_forceUpdateUrl != null) ...[
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: () => launchUrl(
-                        Uri.parse(_forceUpdateUrl!),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: const Text('下载新版'),
-                    ),
-                  ],
-                ],
+                children: children,
               ),
             ),
           ),
@@ -279,82 +232,113 @@ class _ActivationGateState extends State<ActivationGate>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_activated == null) {
-      return const MaterialApp(
-        home: Scaffold(body: Center(child: CircularProgressIndicator())),
-      );
-    }
-    if (_forceUpdateUrl != null || _forceUpdateMessage != null) {
-      return _forceUpdatePage();
-    }
-    if (_activated!) return widget.child;
-    return MaterialApp(
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'FlClash',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '请输入激活码后使用',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '激活码请从订单页查看',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 32),
-                  TextField(
-                    controller: _controller,
-                    textAlign: TextAlign.center,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      hintText: 'XXXX-XXXX-XXXX-XXXX',
-                      border: OutlineInputBorder(),
-                    ),
-                    onSubmitted: (_) => _busy ? null : _submit(),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: Text(_busy ? '验证中…' : '激活'),
-                  ),
-                  const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () => launchUrl(
-                      Uri.parse('https://flclash.520096.xyz'),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                    child: const Text('购买激活码'),
-                  ),
-                ],
-              ),
+  Widget _forceUpdatePage() {
+    return _overlayPage(
+      children: [
+        const Text(
+          'FlClash',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          _forceUpdateMessage ?? '发现新版本，请更新后继续使用',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          '旧版本已停止使用，请下载新版覆盖安装，登录状态会保留。',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: Colors.grey),
+        ),
+        if (_forceUpdateUrl != null) ...[
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: () => launchUrl(
+              Uri.parse(_forceUpdateUrl!),
+              mode: LaunchMode.externalApplication,
             ),
+            child: const Text('下载新版'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _loginPage() {
+    return _overlayPage(
+      children: [
+        const Text(
+          'FlClash',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          '请登录网站账号后使用',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 16, color: Colors.grey),
+        ),
+        const SizedBox(height: 32),
+        TextField(
+          controller: _emailController,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: '邮箱',
+            border: OutlineInputBorder(),
           ),
         ),
-      ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _passwordController,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: '密码',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (_) => _busy ? null : _submit(),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.red),
+          ),
+        ],
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: Text(_busy ? '登录中…' : '登录'),
+        ),
+        const SizedBox(height: 16),
+        TextButton(
+          onPressed: () => launchUrl(
+            Uri.parse('https://flclash.520096.xyz'),
+            mode: LaunchMode.externalApplication,
+          ),
+          child: const Text('购买安装包'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Application 始终挂载；未登录/强制更新时 overlay 盖住，绝不挡住它。
+    Widget? overlay;
+    if (_forceUpdateUrl != null || _forceUpdateMessage != null) {
+      overlay = _forceUpdatePage();
+    } else if (_loggedIn != true) {
+      overlay = _loginPage();
+    }
+    return Stack(
+      children: [
+        widget.child,
+        if (overlay != null) Positioned.fill(child: overlay),
+      ],
     );
   }
 }
