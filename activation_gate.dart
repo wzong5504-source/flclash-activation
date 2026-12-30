@@ -6,10 +6,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:window_manager/window_manager.dart';
 
 /// 本版构建号：每次发布新版递增。服务器可设置最低允许构建号，
 /// 低于最低值的旧版打开时会强制更新。
-const int kAppBuild = 11;
+const int kAppBuild = 12;
 
 /// 激活门：首次打开输入激活码，成功后本地记住。停用后重新启用可自动恢复。
 /// 每次启动（及回到前台、运行中每 10 分钟）向服务器复查：
@@ -41,6 +42,13 @@ class _ActivationGateState extends State<ActivationGate>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isWindows) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await windowManager.show();
+        await windowManager.focus();
+        await windowManager.setSkipTaskbar(false);
+      });
+    }
     _timer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _checkServer(),
