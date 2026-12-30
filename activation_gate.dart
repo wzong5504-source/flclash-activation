@@ -10,7 +10,7 @@ import 'package:window_manager/window_manager.dart';
 
 /// 本版构建号：每次发布新版递增。服务器可设置最低允许构建号，
 /// 低于最低值的旧版打开时会强制更新。
-const int kAppBuild = 13;
+const int kAppBuild = 14;
 
 /// 激活门：首次打开输入激活码，成功后本地记住。停用后重新启用可自动恢复。
 /// 每次启动（及回到前台、运行中每 10 分钟）向服务器复查：
@@ -46,11 +46,22 @@ class _ActivationGateState extends State<ActivationGate>
       var tries = 0;
       Timer.periodic(const Duration(seconds: 1), (t) async {
         tries++;
-        await windowManager.setSize(const Size(900, 650));
-        await windowManager.center();
-        await windowManager.show();
-        await windowManager.focus();
-        await windowManager.setSkipTaskbar(false);
+        try {
+          await windowManager.restore();
+          await windowManager.setSize(const Size(900, 650));
+          await windowManager.center();
+          await windowManager.show();
+          await windowManager.focus();
+          await windowManager.setSkipTaskbar(false);
+          final visible = await windowManager.isVisible();
+          final bounds = await windowManager.getBounds();
+          await File('${Directory.systemTemp.path}\\flclash-gate.log')
+              .writeAsString('try $tries visible=$visible bounds=$bounds\n',
+                  mode: FileMode.append);
+        } catch (e) {
+          await File('${Directory.systemTemp.path}\\flclash-gate.log')
+              .writeAsString('try $tries error=$e\n', mode: FileMode.append);
+        }
         if (tries >= 5) t.cancel();
       });
     }
